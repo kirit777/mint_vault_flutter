@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
@@ -41,10 +40,7 @@ class _AllExpensesScreenState extends State<AllExpensesScreen> {
       return matchesCat && matchesQuery;
     }).toList();
 
-    final filteredSum = filtered.fold<double>(
-      0,
-      (sum, e) => sum + ctrl.toBaseCurrency(e.amount, e.currencyCode),
-    );
+    final filteredSum = filtered.fold<double>(0, (sum, e) => sum + e.amount);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -105,7 +101,7 @@ class _AllExpensesScreenState extends State<AllExpensesScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               children: [
                 _filterPill('ALL', context.tr('all')),
-                ...AppConstants.categories.map(
+                ...ctrl.allCategories.map(
                   (c) => _filterPill(
                     c.name,
                     context.l10n.categoryLabel(c.name),
@@ -141,7 +137,8 @@ class _AllExpensesScreenState extends State<AllExpensesScreen> {
                             direction: DismissDirection.endToStart,
                             background: Container(
                               alignment: AlignmentDirectional.centerEnd,
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
                               decoration: BoxDecoration(
                                 color: AppColors.coralSoft,
                                 borderRadius: BorderRadius.circular(16),

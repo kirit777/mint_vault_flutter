@@ -37,7 +37,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   final TextEditingController _titleCtrl = TextEditingController();
   final TextEditingController _notesCtrl = TextEditingController();
 
-  late String _currencyCode;
   late String _category;
   late String _paymentMethod;
   late DateTime _date;
@@ -51,9 +50,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   void initState() {
     super.initState();
     final e = widget.existingExpense;
-    final ctrl = context.read<VaultController>();
 
-    _currencyCode = e?.currencyCode ?? ctrl.settings.baseCurrencyCode;
     _category = e?.category ?? AppConstants.categories.first.name;
     _paymentMethod = e?.paymentMethod ?? AppConstants.paymentMethods.first;
     _date = e?.date ?? DateTime.now();
@@ -136,7 +133,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: const Icon(Icons.camera_alt_rounded, color: AppColors.mint),
+                  leading:
+                      const Icon(Icons.camera_alt_rounded, color: AppColors.mint),
                   title: Text(context.tr('camera')),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -144,7 +142,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.photo_library_rounded, color: AppColors.violet),
+                  leading: const Icon(
+                    Icons.photo_library_rounded,
+                    color: AppColors.violet,
+                  ),
                   title: Text(context.tr('gallery')),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -153,7 +154,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 ),
                 if (_receiptPath != null)
                   ListTile(
-                    leading: const Icon(Icons.delete_outline_rounded, color: AppColors.coral),
+                    leading: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: AppColors.coral,
+                    ),
                     title: Text(
                       context.tr('remove_receipt'),
                       style: const TextStyle(color: AppColors.coral),
@@ -171,56 +175,226 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
-  void _showAllCurrenciesSheet() {
+  void _showAddCustomCategorySheet() {
+    final nameCtrl = TextEditingController();
+    IconData selectedIcon = AppConstants.customCategoryIcons.first;
+    Color selectedColor = AppConstants.customCategoryColors.first;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: AppColors.surface,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: CurrencyData.supported.map((cur) {
-                final active = cur.code == _currencyCode;
-                return ScaleTap(
-                  onTap: () {
-                    setState(() => _currencyCode = cur.code);
-                    Navigator.pop(ctx);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? AppColors.mintSoft
-                          : AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: active ? AppColors.mint : AppColors.border,
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 20,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppColors.border,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      '${cur.symbol} ${cur.code}',
-                      style: TextStyle(
-                        color: active ? AppColors.mint : AppColors.textPrimary,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: 16),
+                      Text(
+                        context.tr('add_custom_category'),
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 14),
+                      Text(
+                        context.tr('category_name'),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: nameCtrl,
+                        autofocus: true,
+                        style: const TextStyle(color: AppColors.textPrimary),
+                        decoration: InputDecoration(
+                          hintText: context.tr('category_name_hint'),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        context.tr('choose_color'),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: AppConstants.customCategoryColors.map((col) {
+                          final active =
+                              col.toARGB32() == selectedColor.toARGB32();
+                          return GestureDetector(
+                            onTap: () =>
+                                setSheetState(() => selectedColor = col),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: col,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: active
+                                      ? Colors.white
+                                      : Colors.transparent,
+                                  width: 2.5,
+                                ),
+                              ),
+                              child: active
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                      color: Colors.black,
+                                    )
+                                  : null,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        context.tr('choose_icon'),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: AppConstants.customCategoryIcons.map((ico) {
+                          final active = ico == selectedIcon;
+                          return GestureDetector(
+                            onTap: () =>
+                                setSheetState(() => selectedIcon = ico),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? selectedColor.withValues(alpha: 0.2)
+                                    : AppColors.surfaceElevated,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color:
+                                      active ? selectedColor : AppColors.border,
+                                ),
+                              ),
+                              child: Icon(
+                                ico,
+                                size: 20,
+                                color: active
+                                    ? selectedColor
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 22),
+                      MintButton(
+                        label: context.tr('save'),
+                        icon: Icons.check_rounded,
+                        height: 48,
+                        onPressed: () async {
+                          final name = nameCtrl.text.trim();
+                          if (name.isEmpty) return;
+                          final ctrl = context.read<VaultController>();
+                          await ctrl.addCustomCategory(
+                            ExpenseCategoryItem(
+                              name: name,
+                              icon: selectedIcon,
+                              color: selectedColor,
+                              isCustom: true,
+                            ),
+                          );
+                          if (!mounted) return;
+                          setState(() => _category = name);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                      ),
+                    ],
                   ),
-                );
-              }).toList(),
-            ),
-          ),
+                ),
+              ),
+            );
+          },
         );
       },
     );
+  }
+
+  Future<void> _confirmDeleteCustomCategory(ExpenseCategoryItem cat) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        title: Text(context.tr('delete_category')),
+        content: Text(
+          cat.name,
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(context.tr('cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              context.tr('delete'),
+              style: const TextStyle(color: AppColors.coral),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await context.read<VaultController>().deleteCustomCategory(cat.name);
+      if (_category == cat.name) {
+        setState(() => _category = AppConstants.categories.first.name);
+      }
+    }
   }
 
   Future<void> _save() async {
@@ -248,7 +422,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       existingId: widget.existingExpense?.id,
       title: title,
       amount: amount,
-      currencyCode: _currencyCode,
       category: _category,
       paymentMethod: _paymentMethod,
       date: _date,
@@ -270,7 +443,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           page: AddWarrantyScreen(
             prefillName: savedExpense.title,
             prefillPrice: savedExpense.amount,
-            prefillCurrency: savedExpense.currencyCode,
+            prefillCurrency: ctrl.settings.baseCurrencyCode,
             prefillDate: savedExpense.date,
             prefillReceiptPath: savedExpense.receiptPath,
             linkedExpenseId: savedExpense.id,
@@ -284,7 +457,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (_isEditing) {
       Navigator.of(context).pop(true);
     } else {
-      // Reset fields for quick next entry and jump back to Overview
       _amountCtrl.text = '0.00';
       _titleCtrl.clear();
       _notesCtrl.clear();
@@ -299,8 +471,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final curInfo = CurrencyData.byCode(_currencyCode);
-    const quickCurrencies = ['USD', 'INR', 'EUR', 'GBP'];
+    final ctrl = context.watch<VaultController>();
+    final curInfo = CurrencyData.byCode(ctrl.settings.baseCurrencyCode);
+    final allCats = ctrl.allCategories;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -388,7 +561,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
                 children: [
-                  // Big Amount Stepper Card
+                  // Amount Card
                   AnimatedEntrance(
                     index: 0,
                     child: VaultCard(
@@ -465,7 +638,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [5, 10, 50, 100].map((v) {
                               return Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
                                 child: ScaleTap(
                                   onTap: () => _stepAmount(v.toDouble()),
                                   child: Container(
@@ -476,7 +650,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                                     decoration: BoxDecoration(
                                       color: AppColors.surfaceElevated,
                                       borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: AppColors.border),
+                                      border:
+                                          Border.all(color: AppColors.border),
                                     ),
                                     child: Text(
                                       '+$v',
@@ -496,102 +671,104 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
 
-                  // Currency Pills
+                  // Category Selector + Custom Category Creator
                   AnimatedEntrance(
                     index: 1,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _sectionLabel(context.tr('currency')),
+                        _sectionLabel(context.tr('category')),
                         const SizedBox(height: 8),
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            ...quickCurrencies.map((code) {
-                              final info = CurrencyData.byCode(code);
-                              final active = _currencyCode == code;
-                              return Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ScaleTap(
-                                    onTap: () =>
-                                        setState(() => _currencyCode = code),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(milliseconds: 200),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 11,
-                                      ),
-                                      decoration: BoxDecoration(
+                            ...allCats.map((cat) {
+                              final active = _category == cat.name;
+                              return ScaleTap(
+                                onTap: () =>
+                                    setState(() => _category = cat.name),
+                                onLongPress: cat.isCustom
+                                    ? () => _confirmDeleteCustomCategory(cat)
+                                    : null,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 13,
+                                    vertical: 9,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? AppColors.mint
+                                        : AppColors.surface,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: active
+                                          ? AppColors.mint
+                                          : AppColors.border,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        cat.icon,
+                                        size: 16,
                                         color: active
-                                            ? AppColors.mintSoft
-                                            : AppColors.surface,
-                                        borderRadius: BorderRadius.circular(13),
-                                        border: Border.all(
+                                            ? AppColors.textOnMint
+                                            : cat.color,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        context.l10n.categoryLabel(cat.name),
+                                        style: TextStyle(
                                           color: active
-                                              ? AppColors.mint
-                                              : AppColors.border,
-                                          width: active ? 1.4 : 1,
+                                              ? AppColors.textOnMint
+                                              : AppColors.textPrimary,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
-                                      child: Column(
-                                        children: [
-                                          Text(
-                                            info.symbol,
-                                            style: TextStyle(
-                                              color: active
-                                                  ? AppColors.mint
-                                                  : AppColors.textPrimary,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            info.code,
-                                            style: TextStyle(
-                                              color: active
-                                                  ? AppColors.mint
-                                                  : AppColors.textSecondary,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
+                                    ],
                                   ),
                                 ),
                               );
                             }),
+                            // + Custom Category button
                             ScaleTap(
-                              onTap: _showAllCurrenciesSheet,
+                              onTap: _showAddCustomCategorySheet,
                               child: Container(
-                                width: 46,
-                                padding: const EdgeInsets.symmetric(vertical: 15),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 13,
+                                  vertical: 9,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: !quickCurrencies.contains(_currencyCode)
-                                      ? AppColors.mintSoft
-                                      : AppColors.surface,
-                                  borderRadius: BorderRadius.circular(13),
+                                  color: AppColors.mintSoft,
+                                  borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
-                                    color:
-                                        !quickCurrencies.contains(_currencyCode)
-                                            ? AppColors.mint
-                                            : AppColors.border,
+                                    color: AppColors.mint.withValues(alpha: 0.55),
                                   ),
                                 ),
-                                child: Center(
-                                  child: Text(
-                                    !quickCurrencies.contains(_currencyCode)
-                                        ? _currencyCode
-                                        : '•••',
-                                    style: const TextStyle(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.add_rounded,
+                                      size: 16,
                                       color: AppColors.mint,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
                                     ),
-                                  ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      context.tr('custom_category'),
+                                      style: const TextStyle(
+                                        color: AppColors.mint,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -603,74 +780,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
                   const SizedBox(height: 18),
 
-                  // Category Selector
-                  AnimatedEntrance(
-                    index: 2,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _sectionLabel(context.tr('category')),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: AppConstants.categories.map((cat) {
-                            final active = _category == cat.name;
-                            return ScaleTap(
-                              onTap: () => setState(() => _category = cat.name),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 13,
-                                  vertical: 9,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: active
-                                      ? AppColors.mint
-                                      : AppColors.surface,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: active
-                                        ? AppColors.mint
-                                        : AppColors.border,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      cat.icon,
-                                      size: 16,
-                                      color: active
-                                          ? AppColors.textOnMint
-                                          : cat.color,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      context.l10n.categoryLabel(cat.name),
-                                      style: TextStyle(
-                                        color: active
-                                            ? AppColors.textOnMint
-                                            : AppColors.textPrimary,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 18),
-
                   // Title & Payment Method
                   AnimatedEntrance(
-                    index: 3,
+                    index: 2,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -736,9 +848,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Notes + Receipt + Optional Warranty Link
+                  // Notes, Receipt & Optional Warranty
                   AnimatedEntrance(
-                    index: 4,
+                    index: 3,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

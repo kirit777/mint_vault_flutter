@@ -7,8 +7,10 @@ import '../../core/l10n/supported_languages.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/page_transitions.dart';
+import '../../data/services/biometric_service.dart';
 import '../../state/vault_controller.dart';
 import '../../widgets/animated_entrance.dart';
+import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/scale_tap.dart';
 import '../../widgets/top_vault_bar.dart';
 import '../../widgets/vault_card.dart';
@@ -224,120 +226,33 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _openExchangeRatesSheet(BuildContext context, VaultController ctrl) {
-    final controllers = {
-      for (final c in CurrencyData.supported)
-        c.code: TextEditingController(
-          text: (ctrl.settings.exchangeRates[c.code] ?? c.defaultRateToUsd)
-              .toString(),
-        ),
-    };
+  Future<void> _toggleBiometrics(
+    BuildContext context,
+    VaultController ctrl,
+    bool enable,
+  ) async {
+    if (!enable) {
+      await ctrl.setBiometricEnabled(false);
+      return;
+    }
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppColors.surface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              14,
-              20,
-              MediaQuery.of(ctx).viewInsets.bottom + 20,
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.72,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${context.tr('exchange_rates')} (1 USD =)',
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () async {
-                          final updated = Map<String, double>.from(
-                            ctrl.settings.exchangeRates,
-                          );
-                          controllers.forEach((code, c) {
-                            final parsed = double.tryParse(c.text.trim());
-                            if (parsed != null && parsed > 0) {
-                              updated[code] = parsed;
-                            }
-                          });
-                          await ctrl.updateSettings(exchangeRates: updated);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        },
-                        child: Text(
-                          context.tr('save'),
-                          style: const TextStyle(
-                            color: AppColors.mint,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: CurrencyData.supported.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (_, idx) {
-                        final cur = CurrencyData.supported[idx];
-                        return Row(
-                          children: [
-                            SizedBox(
-                              width: 78,
-                              child: Text(
-                                '${cur.symbol} ${cur.code}',
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: TextField(
-                                controller: controllers[cur.code],
-                                enabled: cur.code != 'USD',
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                ),
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    final available = await BiometricService.instance.isAvailable();
+    if (!available) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('biometric_unavailable'))),
         );
-      },
+      }
+      return;
+    }
+
+    if (!context.mounted) return;
+    final verified = await BiometricService.instance.authenticate(
+      reason: context.tr('biometric_reason'),
     );
+    if (verified) {
+      await ctrl.setBiometricEnabled(true);
+    }
   }
 
   Future<void> _confirmReset(BuildContext context, VaultController ctrl) async {
@@ -379,6 +294,7 @@ class SettingsScreen extends StatelessWidget {
     final ctrl = context.watch<VaultController>();
     final s = ctrl.settings;
     final currentLang = SupportedLanguages.byCode(s.languageCode);
+    final currentCur = CurrencyData.byCode(s.baseCurrencyCode);
 
     return SafeArea(
       child: Column(
@@ -468,7 +384,7 @@ class SettingsScreen extends StatelessWidget {
 
                 const SizedBox(height: 16),
 
-                // Language, Currency & Budget
+                // Language, Currency (display-only) & Budget
                 AnimatedEntrance(
                   index: 2,
                   child: VaultCard(
@@ -488,6 +404,15 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const Divider(height: 22),
                         _settingRow(
+                          icon: Icons.payments_outlined,
+                          iconColor: AppColors.sky,
+                          title: context.tr('currency'),
+                          trailingText:
+                              '${currentCur.flag} ${currentCur.symbol} ${currentCur.code}',
+                          onTap: () => CurrencyPickerSheet.show(context),
+                        ),
+                        const Divider(height: 22),
+                        _settingRow(
                           icon: Icons.account_balance_wallet_outlined,
                           iconColor: AppColors.mint,
                           title: context.tr('monthly_budget'),
@@ -497,14 +422,6 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           onTap: () => _editMonthlyBudget(context, ctrl),
                         ),
-                        const Divider(height: 22),
-                        _settingRow(
-                          icon: Icons.currency_exchange_rounded,
-                          iconColor: AppColors.sky,
-                          title: context.tr('exchange_rates'),
-                          trailingText: '1 USD',
-                          onTap: () => _openExchangeRatesSheet(context, ctrl),
-                        ),
                       ],
                     ),
                   ),
@@ -512,7 +429,7 @@ class SettingsScreen extends StatelessWidget {
 
                 const SizedBox(height: 16),
 
-                // Reminders Card (30d / 7d / 1d + Live Test)
+                // Reminders Card
                 AnimatedEntrance(
                   index: 3,
                   child: VaultCard(
@@ -615,7 +532,7 @@ class SettingsScreen extends StatelessWidget {
 
                 const SizedBox(height: 16),
 
-                // Security & Local Backup / Restore
+                // Security (PIN + Fingerprint/Face ID) & Local Backup / Restore
                 AnimatedEntrance(
                   index: 4,
                   child: VaultCard(
@@ -673,6 +590,46 @@ class SettingsScreen extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (s.appLockEnabled) ...[
+                          const Divider(height: 22),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.fingerprint_rounded,
+                                color: AppColors.violetBright,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      context.tr('biometric_unlock'),
+                                      style: const TextStyle(
+                                        color: AppColors.textPrimary,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      context.tr('biometric_sub'),
+                                      style: const TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Switch(
+                                value: s.biometricEnabled,
+                                onChanged: (enabled) =>
+                                    _toggleBiometrics(context, ctrl, enabled),
+                              ),
+                            ],
+                          ),
+                        ],
                         const Divider(height: 22),
                         _settingRow(
                           icon: Icons.sd_storage_rounded,

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/page_transitions.dart';
+import '../../data/services/biometric_service.dart';
 import '../../state/vault_controller.dart';
 import '../../widgets/app_logo_badge.dart';
 import '../../widgets/scale_tap.dart';
@@ -25,6 +26,8 @@ class _PinLockScreenState extends State<PinLockScreen>
   String _entered = '';
   String? _firstPin;
   String? _errorMsg;
+  bool _canUseBiometrics = false;
+  bool _useFaceIcon = false;
   late final AnimationController _shakeCtrl;
 
   @override
@@ -34,6 +37,45 @@ class _PinLockScreenState extends State<PinLockScreen>
       vsync: this,
       duration: const Duration(milliseconds: 360),
     );
+    _checkBiometrics();
+  }
+
+  Future<void> _checkBiometrics() async {
+    final available = await BiometricService.instance.isAvailable();
+    final face = await BiometricService.instance.prefersFaceIcon();
+    if (!mounted) return;
+    final ctrl = context.read<VaultController>();
+    final showOnUnlock = widget.mode == PinLockMode.unlock &&
+        available &&
+        ctrl.settings.biometricEnabled;
+
+    setState(() {
+      _canUseBiometrics = available;
+      _useFaceIcon = face;
+    });
+
+    if (showOnUnlock) {
+      Future.delayed(const Duration(milliseconds: 280), () {
+        if (mounted) _authenticateBiometric();
+      });
+    }
+  }
+
+  Future<void> _authenticateBiometric() async {
+    final ok = await BiometricService.instance.authenticate(
+      reason: context.tr('biometric_reason'),
+    );
+    if (!mounted) return;
+    if (ok) {
+      HapticFeedback.mediumImpact();
+      final ctrl = context.read<VaultController>();
+      ctrl.unlockWithBiometrics();
+      Navigator.of(context).pushReplacement(
+        VaultPageRoute(
+          page: MainShell(initialIndex: ctrl.consumePendingTab() ?? 0),
+        ),
+      );
+    }
   }
 
   @override
@@ -67,7 +109,9 @@ class _PinLockScreenState extends State<PinLockScreen>
       if (widget.mode == PinLockMode.unlock) {
         if (ctrl.verifyPin(_entered)) {
           Navigator.of(context).pushReplacement(
-            VaultPageRoute(page: const MainShell()),
+            VaultPageRoute(
+              page: MainShell(initialIndex: ctrl.consumePendingTab() ?? 0),
+            ),
           );
         } else {
           _triggerError(context.tr('wrong_pin'));
@@ -79,7 +123,47 @@ class _PinLockScreenState extends State<PinLockScreen>
             _entered = '';
           });
         } else if (_firstPin == _entered) {
-          await ctrl.setAppLock(enabled: true, pin: _entered);
+          bool enableBio = false;
+          if (_canUseBiometrics) {
+            final choice = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                backgroundColor: AppColors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: const BorderSide(color: AppColors.border),
+                ),
+                title: Text(context.tr('biometric_unlock')),
+                content: Text(
+                  context.tr('enable_biometric_prompt'),
+                  style: const TextStyle(color: AppColors.textSecondary),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(context.tr('skip')),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text(
+                      context.tr('confirm'),
+                      style: const TextStyle(color: AppColors.mint),
+                    ),
+                  ),
+                ],
+              ),
+            );
+            if (choice == true && mounted) {
+              enableBio = await BiometricService.instance.authenticate(
+                reason: context.tr('biometric_reason'),
+              );
+            }
+          }
+          await ctrl.setAppLock(
+            enabled: true,
+            pin: _entered,
+            biometricEnabled: enableBio,
+          );
           if (!mounted) return;
           Navigator.of(context).pop(true);
         } else {
@@ -100,6 +184,11 @@ class _PinLockScreenState extends State<PinLockScreen>
 
   @override
   Widget build(BuildContext context) {
+    final ctrl = context.watch<VaultController>();
+    final showBioButton = widget.mode == PinLockMode.unlock &&
+        _canUseBiometrics &&
+        ctrl.settings.biometricEnabled;
+
     final title = widget.mode == PinLockMode.unlock
         ? context.tr('lock_title')
         : (_firstPin == null
@@ -199,7 +288,6 @@ class _PinLockScreenState extends State<PinLockScreen>
                     : null,
               ),
               const Spacer(),
-              // Keypad
               Directionality(
                 textDirection: TextDirection.ltr,
                 child: Column(
@@ -213,7 +301,30 @@ class _PinLockScreenState extends State<PinLockScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        const SizedBox(width: 74, height: 64),
+                        if (showBioButton)
+                          ScaleTap(
+                            onTap: _authenticateBiometric,
+                            child: Container(
+                              width: 74,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color: AppColors.mintSoft,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: AppColors.mint.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Icon(
+                                _useFaceIcon
+                                    ? Icons.face_rounded
+                                    : Icons.fingerprint_rounded,
+                                color: AppColors.mint,
+                                size: 28,
+                              ),
+                            ),
+                          )
+                        else
+                          const SizedBox(width: 74, height: 64),
                         _digitButton('0'),
                         ScaleTap(
                           onTap: _onBackspace,

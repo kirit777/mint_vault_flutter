@@ -53,11 +53,12 @@ class _SplashScreenState extends State<SplashScreen>
     if (_autoNavigated || ctrl.isLoading) return;
     if (ctrl.settings.hasCompletedOnboarding) {
       _autoNavigated = true;
-      Future.delayed(const Duration(milliseconds: 1150), () {
+      Future.delayed(const Duration(milliseconds: 900), () {
         if (!mounted) return;
-        final next = (ctrl.settings.appLockEnabled && !ctrl.isUnlocked)
+        final needsLock = ctrl.settings.appLockEnabled && !ctrl.isUnlocked;
+        final next = needsLock
             ? const PinLockScreen(mode: PinLockMode.unlock)
-            : const MainShell();
+            : MainShell(initialIndex: ctrl.consumePendingTab() ?? 0);
         Navigator.of(context).pushReplacement(VaultPageRoute(page: next));
       });
     }
@@ -135,7 +136,10 @@ class _SplashScreenState extends State<SplashScreen>
                             ),
                             child: Row(
                               children: [
-                                Text(lang.flag, style: const TextStyle(fontSize: 22)),
+                                Text(
+                                  lang.flag,
+                                  style: const TextStyle(fontSize: 22),
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
@@ -228,7 +232,10 @@ class _SplashScreenState extends State<SplashScreen>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(currentLang.flag, style: const TextStyle(fontSize: 16)),
+                              Text(
+                                currentLang.flag,
+                                style: const TextStyle(fontSize: 16),
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 currentLang.code.toUpperCase(),

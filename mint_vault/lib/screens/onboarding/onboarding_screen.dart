@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/currency_data.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/l10n/supported_languages.dart';
 import '../../core/theme/app_colors.dart';
@@ -8,6 +9,7 @@ import '../../core/utils/page_transitions.dart';
 import '../../state/vault_controller.dart';
 import '../../widgets/app_logo_badge.dart';
 import '../../widgets/asset_or_fallback.dart';
+import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/mint_button.dart';
 import '../../widgets/scale_tap.dart';
 import '../shell/main_shell.dart';
@@ -121,7 +123,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             ),
                             child: Row(
                               children: [
-                                Text(lang.flag, style: const TextStyle(fontSize: 22)),
+                                Text(
+                                  lang.flag,
+                                  style: const TextStyle(fontSize: 22),
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
@@ -157,13 +162,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Widget build(BuildContext context) {
     final ctrl = context.watch<VaultController>();
     final lang = SupportedLanguages.byCode(ctrl.settings.languageCode);
+    final selectedCur = CurrencyData.byCode(ctrl.settings.baseCurrencyCode);
 
     final slides = [
       _OnboardingSlideData(
         asset: AppConstants.intro1Asset,
         fallbackIcon: Icons.account_balance_wallet_rounded,
         accent: AppColors.mint,
-        pills: const ['USD • INR • EUR', '100% Offline'],
+        pills: const ['35+ Currencies', '100% Offline'],
         title: context.tr('onboarding_1_title'),
         description: context.tr('onboarding_1_desc'),
       ),
@@ -301,11 +307,75 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 onPageChanged: (index) => setState(() => _pageIndex = index),
                 itemBuilder: (context, index) {
                   final slide = slides[index];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 8,
+                    ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
+                        // Currency Picker Banner on Intro Slide 1 (default USD)
+                        if (index == 0) ...[
+                          ScaleTap(
+                            onTap: () => CurrencyPickerSheet.show(context),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: AppColors.mint.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    selectedCur.flag,
+                                    style: const TextStyle(fontSize: 22),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          context.tr('select_currency'),
+                                          style: const TextStyle(
+                                            color: AppColors.textSecondary,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${selectedCur.symbol} ${selectedCur.code} • ${selectedCur.name}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: AppColors.textPrimary,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    color: AppColors.mint,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ] else
+                          const SizedBox(height: 18),
+
                         AnimatedBuilder(
                           animation: _floatCtrl,
                           builder: (context, child) {
@@ -316,7 +386,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             );
                           },
                           child: Container(
-                            height: 255,
+                            height: index == 0 ? 220 : 250,
                             width: double.infinity,
                             decoration: BoxDecoration(
                               color: AppColors.surface,
@@ -359,7 +429,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             ),
                           ),
                         ),
-                        const SizedBox(height: 26),
+                        const SizedBox(height: 22),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -388,25 +458,25 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             );
                           }).toList(),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 18),
                         Text(
                           slide.title,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: AppColors.textPrimary,
-                            fontSize: 25,
+                            fontSize: 24,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.5,
                             height: 1.2,
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Text(
                           slide.description,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: AppColors.textSecondary,
-                            fontSize: 14.5,
+                            fontSize: 14,
                             height: 1.5,
                           ),
                         ),
@@ -439,7 +509,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       );
                     }),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 20),
                   MintButton(
                     label: isLast
                         ? context.tr('get_started')

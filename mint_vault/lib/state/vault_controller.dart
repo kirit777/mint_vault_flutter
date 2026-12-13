@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
-import '../core/constants/currency_data.dart';
+import '../core/constants/app_constants.dart';
 import '../data/models/alert_model.dart';
 import '../data/models/app_settings_model.dart';
 import '../data/models/expense_model.dart';
@@ -12,16 +12,17 @@ import '../data/services/backup_service.dart';
 import '../data/services/database_service.dart';
 import '../data/services/notification_service.dart';
 import '../data/services/receipt_storage_service.dart';
+import '../data/services/widget_bridge_service.dart';
 
 class VaultController extends ChangeNotifier {
   static const String _prefsSettingsKey = 'mint_vault_settings_v1';
   static const String _prefsPinKey = 'mint_vault_pin_v1';
-  static const String _prefsSeededKey = 'mint_vault_seeded_v1';
 
   final _uuid = const Uuid();
 
   bool _isLoading = true;
   bool _isUnlocked = false;
+  int? _pendingTabIndex;
   AppSettingsModel _settings = AppSettingsModel.defaults();
   List<ExpenseModel> _expenses = [];
   List<WarrantyModel> _warranties = [];
@@ -39,12 +40,21 @@ class VaultController extends ChangeNotifier {
 
   int get unreadAlertsCount => _alerts.where((a) => !a.isRead).length;
 
-  double toBaseCurrency(double amount, String fromCode) {
-    return CurrencyData.convert(
-      amount: amount,
-      fromCode: fromCode,
-      toCode: _settings.baseCurrencyCode,
-      ratesToUsd: _settings.exchangeRates,
+  int? consumePendingTab() {
+    final tab = _pendingTabIndex;
+    _pendingTabIndex = null;
+    return tab;
+  }
+
+  List<ExpenseCategoryItem> get allCategories => [
+        ...AppConstants.categories,
+        ..._settings.customCategories,
+      ];
+
+  ExpenseCategoryItem categoryFor(String name) {
+    return AppConstants.categoryFor(
+      name,
+      custom: _settings.customCategories,
     );
   }
 
@@ -56,13 +66,13 @@ class VaultController extends ChangeNotifier {
   double monthTotal(int year, int month) {
     return _expenses
         .where((e) => e.date.year == year && e.date.month == month)
-        .fold(0.0, (sum, e) => sum + toBaseCurrency(e.amount, e.currencyCode));
+        .fold(0.0, (sum, e) => sum + e.amount);
   }
 
   double yearTotal(int year) {
     return _expenses
         .where((e) => e.date.year == year)
-        .fold(0.0, (sum, e) => sum + toBaseCurrency(e.amount, e.currencyCode));
+        .fold(0.0, (sum, e) => sum + e.amount);
   }
 
   double get budgetUsageRatio {
@@ -99,8 +109,7 @@ class VaultController extends ChangeNotifier {
           ? e.date.year == ref.year
           : (e.date.year == ref.year && e.date.month == ref.month);
       if (!matches) continue;
-      totals[e.category] =
-          (totals[e.category] ?? 0) + toBaseCurrency(e.amount, e.currencyCode);
+      totals[e.category] = (totals[e.category] ?? 0) + e.amount;
     }
     final list = totals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -113,7 +122,7 @@ class VaultController extends ChangeNotifier {
     for (final e in _expenses) {
       if (e.date.year != now.year || e.date.month != now.month) continue;
       final idx = ((e.date.day - 1) ~/ 8).clamp(0, 3);
-      buckets[idx] += toBaseCurrency(e.amount, e.currencyCode);
+      buckets[idx] += e.amount;
     }
     return [
       MapEntry('W1', buckets[0]),
@@ -144,6 +153,13 @@ class VaultController extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
+    WidgetBridgeService.instance.initialize();
+    final initialAction =
+        await WidgetBridgeService.instance.consumeInitialAction();
+    if (initialAction == 'add_expense') {
+      _pendingTabIndex = 2;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final savedPin = prefs.getString(_prefsPinKey);
     final rawSettings = prefs.getString(_prefsSettingsKey);
@@ -159,19 +175,24 @@ class VaultController extends ChangeNotifier {
 
     _isUnlocked = !_settings.appLockEnabled || _settings.pinCode == null;
 
-    final alreadySeeded = prefs.getBool(_prefsSeededKey) ?? false;
-    if (!alreadySeeded) {
-      await _seedStarterSampleData();
-      await prefs.setBool(_prefsSeededKey, true);
-    }
-
     await reloadFromDatabase();
     await _syncSmartAlerts();
     await refreshLocalBackups();
     await _syncLocalPushNotifications();
+    await _syncHomeWidgets();
 
     _isLoading = false;
     notifyListeners();
+  }
+
+  Future<void> _syncHomeWidgets() async {
+    await WidgetBridgeService.instance.syncWidgets(
+      expenses: _expenses,
+      monthlyTotal: currentMonthTotal,
+      currencyCode: _settings.baseCurrencyCode,
+      languageCode: _settings.languageCode,
+      customCategories: _settings.customCategories,
+    );
   }
 
   Future<void> _syncLocalPushNotifications() async {
@@ -217,6 +238,7 @@ class VaultController extends ChangeNotifier {
     _settings = _settings.copyWith(hasCompletedOnboarding: true);
     await _persistSettings();
     await requestNotificationPermissionsAndSync();
+    await _syncHomeWidgets();
     notifyListeners();
   }
 
@@ -229,9 +251,20 @@ class VaultController extends ChangeNotifier {
     return false;
   }
 
-  Future<void> setAppLock({required bool enabled, String? pin}) async {
+  void unlockWithBiometrics() {
+    _isUnlocked = true;
+    notifyListeners();
+  }
+
+  Future<void> setAppLock({
+    required bool enabled,
+    String? pin,
+    bool? biometricEnabled,
+  }) async {
     _settings = _settings.copyWith(
       appLockEnabled: enabled,
+      biometricEnabled:
+          enabled ? (biometricEnabled ?? _settings.biometricEnabled) : false,
       pinCode: enabled ? (pin ?? _settings.pinCode) : null,
       clearPin: !enabled,
     );
@@ -240,10 +273,48 @@ class VaultController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setBiometricEnabled(bool enabled) async {
+    _settings = _settings.copyWith(biometricEnabled: enabled);
+    await _persistSettings();
+    notifyListeners();
+  }
+
   Future<void> setLanguage(String languageCode) async {
     _settings = _settings.copyWith(languageCode: languageCode);
     await _persistSettings();
     await _syncLocalPushNotifications();
+    await _syncHomeWidgets();
+    notifyListeners();
+  }
+
+  Future<void> addCustomCategory(ExpenseCategoryItem item) async {
+    final exists = allCategories.any(
+      (c) => c.name.toLowerCase() == item.name.trim().toLowerCase(),
+    );
+    if (exists) return;
+
+    final updated = [
+      ..._settings.customCategories,
+      ExpenseCategoryItem(
+        name: item.name.trim(),
+        icon: item.icon,
+        color: item.color,
+        isCustom: true,
+      ),
+    ];
+    _settings = _settings.copyWith(customCategories: updated);
+    await _persistSettings();
+    await _syncHomeWidgets();
+    notifyListeners();
+  }
+
+  Future<void> deleteCustomCategory(String name) async {
+    final updated = _settings.customCategories
+        .where((c) => c.name.toLowerCase() != name.toLowerCase())
+        .toList();
+    _settings = _settings.copyWith(customCategories: updated);
+    await _persistSettings();
+    await _syncHomeWidgets();
     notifyListeners();
   }
 
@@ -254,7 +325,6 @@ class VaultController extends ChangeNotifier {
     double? monthlyBudget,
     bool? warrantyRemindersEnabled,
     List<int>? defaultReminderDays,
-    Map<String, double>? exchangeRates,
   }) async {
     _settings = _settings.copyWith(
       userName: userName,
@@ -263,7 +333,6 @@ class VaultController extends ChangeNotifier {
       monthlyBudget: monthlyBudget,
       warrantyRemindersEnabled: warrantyRemindersEnabled,
       defaultReminderDays: defaultReminderDays,
-      exchangeRates: exchangeRates,
     );
     await _persistSettings();
     await _syncSmartAlerts();
@@ -274,6 +343,7 @@ class VaultController extends ChangeNotifier {
     if (warrantyRemindersEnabled != null || languageCode != null) {
       await _syncLocalPushNotifications();
     }
+    await _syncHomeWidgets();
     notifyListeners();
   }
 
@@ -281,7 +351,6 @@ class VaultController extends ChangeNotifier {
     String? existingId,
     required String title,
     required double amount,
-    required String currencyCode,
     required String category,
     required String paymentMethod,
     required DateTime date,
@@ -293,7 +362,7 @@ class VaultController extends ChangeNotifier {
       id: existingId ?? _uuid.v4(),
       title: title.trim(),
       amount: amount,
-      currencyCode: currencyCode,
+      currencyCode: _settings.baseCurrencyCode,
       category: category,
       paymentMethod: paymentMethod,
       date: date,
@@ -305,6 +374,7 @@ class VaultController extends ChangeNotifier {
     await DatabaseService.instance.upsertExpense(model);
     await reloadFromDatabase();
     await _syncSmartAlerts();
+    await _syncHomeWidgets();
     return model;
   }
 
@@ -312,6 +382,7 @@ class VaultController extends ChangeNotifier {
     await DatabaseService.instance.deleteExpense(id);
     await reloadFromDatabase();
     await _syncSmartAlerts();
+    await _syncHomeWidgets();
   }
 
   Future<WarrantyModel> saveWarranty({
@@ -490,6 +561,7 @@ class VaultController extends ChangeNotifier {
     await reloadFromDatabase();
     await _syncSmartAlerts();
     await _syncLocalPushNotifications();
+    await _syncHomeWidgets();
     return result;
   }
 
@@ -498,150 +570,15 @@ class VaultController extends ChangeNotifier {
     await DatabaseService.instance.clearAllData();
     await ReceiptStorageService.instance.clearAllReceipts();
     final keepLang = _settings.languageCode;
+    final keepCur = _settings.baseCurrencyCode;
     _settings = AppSettingsModel.defaults().copyWith(
       hasCompletedOnboarding: true,
       languageCode: keepLang,
+      baseCurrencyCode: keepCur,
     );
     _isUnlocked = true;
     await _persistSettings();
     await reloadFromDatabase();
-  }
-
-  Future<void> _seedStarterSampleData() async {
-    final now = DateTime.now();
-    final sonyWarrantyId = _uuid.v4();
-    final macbookWarrantyId = _uuid.v4();
-
-    final sampleExpenses = [
-      ExpenseModel(
-        id: _uuid.v4(),
-        title: 'Blue Bottle Coffee',
-        amount: 14.50,
-        currencyCode: 'USD',
-        category: 'Food & Dining',
-        paymentMethod: 'Card',
-        date: now,
-        notes: 'Morning latte & croissant',
-        createdAt: now,
-      ),
-      ExpenseModel(
-        id: _uuid.v4(),
-        title: 'Sony WH-1000XM5',
-        amount: 349.00,
-        currencyCode: 'USD',
-        category: 'Tech & Gear',
-        paymentMethod: 'Card',
-        date: now.subtract(const Duration(days: 2)),
-        notes: 'Noise cancelling headphones with 1-yr warranty',
-        linkedWarrantyId: sonyWarrantyId,
-        createdAt: now.subtract(const Duration(days: 2)),
-      ),
-      ExpenseModel(
-        id: _uuid.v4(),
-        title: 'Uber Airport Ride',
-        amount: 42.80,
-        currencyCode: 'USD',
-        category: 'Transport',
-        paymentMethod: 'UPI / Bank',
-        date: now.subtract(const Duration(days: 5)),
-        createdAt: now.subtract(const Duration(days: 5)),
-      ),
-      ExpenseModel(
-        id: _uuid.v4(),
-        title: 'Organic Grocery Run',
-        amount: 128.40,
-        currencyCode: 'USD',
-        category: 'Food & Dining',
-        paymentMethod: 'Card',
-        date: now.subtract(const Duration(days: 9)),
-        createdAt: now.subtract(const Duration(days: 9)),
-      ),
-      ExpenseModel(
-        id: _uuid.v4(),
-        title: 'Studio Monitor Stand',
-        amount: 185.00,
-        currencyCode: 'USD',
-        category: 'Bills & Home',
-        paymentMethod: 'Card',
-        date: now.subtract(const Duration(days: 15)),
-        createdAt: now.subtract(const Duration(days: 15)),
-      ),
-      ExpenseModel(
-        id: _uuid.v4(),
-        title: 'AppleCare Accessory Kit',
-        amount: 210.00,
-        currencyCode: 'USD',
-        category: 'Tech & Gear',
-        paymentMethod: 'Card',
-        date: DateTime(now.year, now.month - 1, 14),
-        createdAt: DateTime(now.year, now.month - 1, 14),
-      ),
-    ];
-
-    final sampleWarranties = [
-      WarrantyModel(
-        id: sonyWarrantyId,
-        productName: 'Sony WH-1000XM5',
-        brandOrStore: 'Sony Center',
-        purchasePrice: 349.00,
-        currencyCode: 'USD',
-        coverageType: 'Manufacturer',
-        durationMonths: 12,
-        purchaseDate: now.subtract(const Duration(days: 351)),
-        expiryDate: now.add(const Duration(days: 14)),
-        serialNumber: 'SN-XM5-884120',
-        reminderDays: const [30, 7, 1],
-        createdAt: now.subtract(const Duration(days: 351)),
-      ),
-      WarrantyModel(
-        id: macbookWarrantyId,
-        productName: 'MacBook Pro 14"',
-        brandOrStore: 'Apple Store',
-        purchasePrice: 1999.00,
-        currencyCode: 'USD',
-        coverageType: 'Extended',
-        durationMonths: 24,
-        purchaseDate: now.subtract(const Duration(days: 705)),
-        expiryDate: now.add(const Duration(days: 25)),
-        serialNumber: 'C02YM49XLVDL',
-        reminderDays: const [30, 7, 1],
-        createdAt: now.subtract(const Duration(days: 705)),
-      ),
-      WarrantyModel(
-        id: _uuid.v4(),
-        productName: 'Dyson Airwrap',
-        brandOrStore: 'Dyson Direct',
-        purchasePrice: 599.00,
-        currencyCode: 'USD',
-        coverageType: 'Manufacturer',
-        durationMonths: 24,
-        purchaseDate: now.subtract(const Duration(days: 140)),
-        expiryDate: now.add(const Duration(days: 590)),
-        serialNumber: 'DY-AW-449012',
-        reminderDays: const [30, 7, 1],
-        createdAt: now.subtract(const Duration(days: 140)),
-      ),
-      WarrantyModel(
-        id: _uuid.v4(),
-        productName: 'iPhone 14 Pro',
-        brandOrStore: 'Apple Store',
-        purchasePrice: 1099.00,
-        currencyCode: 'USD',
-        coverageType: 'Manufacturer',
-        durationMonths: 12,
-        purchaseDate: now.subtract(const Duration(days: 460)),
-        expiryDate: now.subtract(const Duration(days: 95)),
-        serialNumber: 'F2LZN9810K',
-        reminderDays: const [30, 7, 1],
-        createdAt: now.subtract(const Duration(days: 460)),
-      ),
-    ];
-
-    await DatabaseService.instance.importBulk(
-      expenses: sampleExpenses,
-      warranties: sampleWarranties,
-      alerts: const [],
-      replaceExisting: true,
-    );
+    await _syncHomeWidgets();
   }
 }

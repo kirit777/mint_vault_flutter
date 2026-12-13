@@ -81,6 +81,7 @@ class WarrantyDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<VaultController>();
+    final baseCur = ctrl.settings.baseCurrencyCode;
     final match = ctrl.warranties.where((w) => w.id == warrantyId).toList();
     if (match.isEmpty) {
       return Scaffold(
@@ -127,7 +128,6 @@ class WarrantyDetailScreen extends StatelessWidget {
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
         children: [
-          // Product Hero Card
           AnimatedEntrance(
             index: 0,
             child: VaultCard(
@@ -248,7 +248,6 @@ class WarrantyDetailScreen extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          // Specifications Card
           AnimatedEntrance(
             index: 1,
             child: VaultCard(
@@ -257,10 +256,7 @@ class WarrantyDetailScreen extends StatelessWidget {
                 children: [
                   _detailRow(
                     context.tr('purchase_price'),
-                    AppFormatters.money(
-                      warranty.purchasePrice,
-                      warranty.currencyCode,
-                    ),
+                    AppFormatters.money(warranty.purchasePrice, baseCur),
                   ),
                   const Divider(height: 22),
                   _detailRow(
@@ -292,7 +288,6 @@ class WarrantyDetailScreen extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          // Receipt Preview Card
           AnimatedEntrance(
             index: 2,
             child: VaultCard(
@@ -373,7 +368,6 @@ class WarrantyDetailScreen extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          // Active Reminder Chips
           if (warranty.reminderDays.isNotEmpty)
             AnimatedEntrance(
               index: 3,

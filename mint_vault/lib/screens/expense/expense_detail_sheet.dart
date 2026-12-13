@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
@@ -34,7 +33,7 @@ class ExpenseDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<VaultController>();
-    final cat = AppConstants.categoryFor(expense.category);
+    final cat = ctrl.categoryFor(expense.category);
     final baseCur = ctrl.settings.baseCurrencyCode;
     final hasReceipt =
         expense.receiptPath != null && File(expense.receiptPath!).existsSync();
@@ -94,7 +93,7 @@ class ExpenseDetailSheet extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  AppFormatters.money(expense.amount, expense.currencyCode),
+                  AppFormatters.money(expense.amount, baseCur),
                   style: const TextStyle(
                     color: AppColors.mint,
                     fontSize: 20,
@@ -113,19 +112,6 @@ class ExpenseDetailSheet extends StatelessWidget {
                     context.tr('payment_method'),
                     context.l10n.paymentLabel(expense.paymentMethod),
                   ),
-                  if (expense.currencyCode != baseCur) ...[
-                    const Divider(height: 18),
-                    _infoRow(
-                      '≈ $baseCur',
-                      AppFormatters.money(
-                        ctrl.toBaseCurrency(
-                          expense.amount,
-                          expense.currencyCode,
-                        ),
-                        baseCur,
-                      ),
-                    ),
-                  ],
                   if (expense.notes != null && expense.notes!.isNotEmpty) ...[
                     const Divider(height: 18),
                     _infoRow(context.tr('notes'), expense.notes!),

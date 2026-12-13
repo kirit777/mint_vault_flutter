@@ -1,4 +1,4 @@
-import '../../core/constants/currency_data.dart';
+import '../../core/constants/app_constants.dart';
 
 class AppSettingsModel {
   final String userName;
@@ -8,10 +8,11 @@ class AppSettingsModel {
   final bool warrantyRemindersEnabled;
   final List<int> defaultReminderDays;
   final bool appLockEnabled;
+  final bool biometricEnabled;
   final String? pinCode;
   final bool hasCompletedOnboarding;
   final DateTime? lastBackupAt;
-  final Map<String, double> exchangeRates;
+  final List<ExpenseCategoryItem> customCategories;
 
   const AppSettingsModel({
     this.userName = 'My Vault',
@@ -21,23 +22,22 @@ class AppSettingsModel {
     this.warrantyRemindersEnabled = true,
     this.defaultReminderDays = const [30, 7, 1],
     this.appLockEnabled = false,
+    this.biometricEnabled = false,
     this.pinCode,
     this.hasCompletedOnboarding = false,
     this.lastBackupAt,
-    required this.exchangeRates,
+    this.customCategories = const [],
   });
 
-  factory AppSettingsModel.defaults() {
-    return AppSettingsModel(
-      exchangeRates: CurrencyData.defaultRatesMap(),
-    );
-  }
+  factory AppSettingsModel.defaults() => const AppSettingsModel();
 
   String get initials {
     final parts = userName.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return 'MV';
     if (parts.length == 1) {
-      return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+      return parts.first
+          .substring(0, parts.first.length >= 2 ? 2 : 1)
+          .toUpperCase();
     }
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
@@ -50,11 +50,12 @@ class AppSettingsModel {
     bool? warrantyRemindersEnabled,
     List<int>? defaultReminderDays,
     bool? appLockEnabled,
+    bool? biometricEnabled,
     String? pinCode,
     bool clearPin = false,
     bool? hasCompletedOnboarding,
     DateTime? lastBackupAt,
-    Map<String, double>? exchangeRates,
+    List<ExpenseCategoryItem>? customCategories,
   }) {
     return AppSettingsModel(
       userName: userName ?? this.userName,
@@ -65,11 +66,12 @@ class AppSettingsModel {
           warrantyRemindersEnabled ?? this.warrantyRemindersEnabled,
       defaultReminderDays: defaultReminderDays ?? this.defaultReminderDays,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+      biometricEnabled: biometricEnabled ?? this.biometricEnabled,
       pinCode: clearPin ? null : (pinCode ?? this.pinCode),
       hasCompletedOnboarding:
           hasCompletedOnboarding ?? this.hasCompletedOnboarding,
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
-      exchangeRates: exchangeRates ?? this.exchangeRates,
+      customCategories: customCategories ?? this.customCategories,
     );
   }
 
@@ -82,9 +84,10 @@ class AppSettingsModel {
       'warrantyRemindersEnabled': warrantyRemindersEnabled,
       'defaultReminderDays': defaultReminderDays,
       'appLockEnabled': appLockEnabled,
+      'biometricEnabled': biometricEnabled,
       'hasCompletedOnboarding': hasCompletedOnboarding,
       'lastBackupAt': lastBackupAt?.toIso8601String(),
-      'exchangeRates': exchangeRates,
+      'customCategories': customCategories.map((c) => c.toJson()).toList(),
     };
   }
 
@@ -92,20 +95,20 @@ class AppSettingsModel {
     Map<String, dynamic> json, {
     String? existingPin,
   }) {
-    final defaultRates = CurrencyData.defaultRatesMap();
-    final rawRates = json['exchangeRates'];
-    if (rawRates is Map) {
-      rawRates.forEach((key, value) {
-        if (value is num && value > 0) {
-          defaultRates[key.toString()] = value.toDouble();
-        }
-      });
-    }
-
     final rawReminders = json['defaultReminderDays'];
     final reminders = rawReminders is List
         ? rawReminders.map((e) => (e as num).toInt()).toList()
-        : [30, 7, 1];
+        : const [30, 7, 1];
+
+    final rawCats = json['customCategories'];
+    final customCats = rawCats is List
+        ? rawCats
+            .whereType()
+            .map(
+              (m) => ExpenseCategoryItem.fromJson(Map<String, dynamic>.from(m)),
+            )
+            .toList()
+        : <ExpenseCategoryItem>[];
 
     return AppSettingsModel(
       userName: (json['userName'] as String?) ?? 'My Vault',
@@ -116,12 +119,13 @@ class AppSettingsModel {
           (json['warrantyRemindersEnabled'] as bool?) ?? true,
       defaultReminderDays: reminders,
       appLockEnabled: (json['appLockEnabled'] as bool?) ?? false,
+      biometricEnabled: (json['biometricEnabled'] as bool?) ?? false,
       pinCode: existingPin,
       hasCompletedOnboarding: (json['hasCompletedOnboarding'] as bool?) ?? true,
       lastBackupAt: json['lastBackupAt'] != null
           ? DateTime.tryParse(json['lastBackupAt'] as String)
           : null,
-      exchangeRates: defaultRates,
+      customCategories: customCats,
     );
   }
 }

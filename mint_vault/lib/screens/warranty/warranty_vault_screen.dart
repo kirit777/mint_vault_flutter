@@ -123,7 +123,6 @@ class _WarrantyVaultScreenState extends State<WarrantyVaultScreen> {
             ),
           ),
 
-          // Search bar
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: TextField(
@@ -153,7 +152,6 @@ class _WarrantyVaultScreenState extends State<WarrantyVaultScreen> {
           ),
           const SizedBox(height: 12),
 
-          // Status Filter Chips
           SizedBox(
             height: 36,
             child: ListView(
@@ -181,7 +179,6 @@ class _WarrantyVaultScreenState extends State<WarrantyVaultScreen> {
           ),
           const SizedBox(height: 12),
 
-          // Warranties List
           Expanded(
             child: filtered.isEmpty
                 ? Center(
@@ -269,6 +266,8 @@ class _WarrantyVaultCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseCur = context.watch<VaultController>().settings.baseCurrencyCode;
+
     final statusColor = switch (warranty.status) {
       WarrantyStatus.active => AppColors.mint,
       WarrantyStatus.expiringSoon => AppColors.amber,
@@ -389,10 +388,7 @@ class _WarrantyVaultCard extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  AppFormatters.money(
-                    warranty.purchasePrice,
-                    warranty.currencyCode,
-                  ),
+                  AppFormatters.money(warranty.purchasePrice, baseCur),
                   style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 13.5,
@@ -400,7 +396,7 @@ class _WarrantyVaultCard extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                Icon(
+                const Icon(
                   Icons.event_outlined,
                   size: 13,
                   color: AppColors.textSecondary,

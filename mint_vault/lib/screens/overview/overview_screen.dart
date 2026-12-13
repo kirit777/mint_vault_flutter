@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
@@ -50,7 +49,6 @@ class OverviewScreen extends StatelessWidget {
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
               children: [
-                // Monthly Spending Hero Card
                 AnimatedEntrance(
                   index: 0,
                   child: VaultCard(
@@ -159,7 +157,8 @@ class OverviewScreen extends StatelessWidget {
                         Row(
                           children: [
                             Text(
-                              context.tr('budget_used', params: {'pct': '$pct'}),
+                              context
+                                  .tr('budget_used', params: {'pct': '$pct'}),
                               style: TextStyle(
                                 color: barColor,
                                 fontSize: 12,
@@ -186,7 +185,6 @@ class OverviewScreen extends StatelessWidget {
                   ),
                 ),
 
-                // Expiring Warranties Alert Banner
                 if (expiringCount > 0) ...[
                   const SizedBox(height: 14),
                   AnimatedEntrance(
@@ -255,7 +253,6 @@ class OverviewScreen extends StatelessWidget {
 
                 const SizedBox(height: 22),
 
-                // Recent Expenses Header
                 AnimatedEntrance(
                   index: 2,
                   child: Row(
@@ -361,10 +358,8 @@ class ExpenseListTileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<VaultController>();
-    final cat = AppConstants.categoryFor(expense.category);
+    final cat = ctrl.categoryFor(expense.category);
     final baseCur = ctrl.settings.baseCurrencyCode;
-    final showConverted = expense.currencyCode != baseCur;
-    final converted = ctrl.toBaseCurrency(expense.amount, expense.currencyCode);
 
     return ScaleTap(
       onTap: () => ExpenseDetailSheet.show(context, expense),
@@ -436,27 +431,14 @@ class ExpenseListTileCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  AppFormatters.money(expense.amount, expense.currencyCode),
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                if (showConverted)
-                  Text(
-                    '≈ ${AppFormatters.money(converted, baseCur)}',
-                    style: const TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 11,
-                    ),
-                  ),
-              ],
+            Text(
+              AppFormatters.money(expense.amount, baseCur),
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
           ],
         ),

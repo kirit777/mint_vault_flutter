@@ -47,7 +47,6 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
   final TextEditingController _serialCtrl = TextEditingController();
   final TextEditingController _notesCtrl = TextEditingController();
 
-  late String _currencyCode;
   late String _coverageType;
   late int _durationMonths;
   late DateTime _purchaseDate;
@@ -73,9 +72,6 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
     _serialCtrl.text = w?.serialNumber ?? '';
     _notesCtrl.text = w?.notes ?? '';
 
-    _currencyCode = w?.currencyCode ??
-        widget.prefillCurrency ??
-        ctrl.settings.baseCurrencyCode;
     _coverageType = w?.coverageType ?? AppConstants.coverageTypes.first;
     _durationMonths = w?.durationMonths ?? 12;
     _purchaseDate = w?.purchaseDate ?? widget.prefillDate ?? DateTime.now();
@@ -157,7 +153,8 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: const Icon(Icons.camera_alt_rounded, color: AppColors.mint),
+                  leading:
+                      const Icon(Icons.camera_alt_rounded, color: AppColors.mint),
                   title: Text(context.tr('camera')),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -165,7 +162,10 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.photo_library_rounded, color: AppColors.violet),
+                  leading: const Icon(
+                    Icons.photo_library_rounded,
+                    color: AppColors.violet,
+                  ),
                   title: Text(context.tr('gallery')),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -174,7 +174,10 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
                 ),
                 if (_receiptPath != null)
                   ListTile(
-                    leading: const Icon(Icons.delete_outline_rounded, color: AppColors.coral),
+                    leading: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: AppColors.coral,
+                    ),
                     title: Text(
                       context.tr('remove_receipt'),
                       style: const TextStyle(color: AppColors.coral),
@@ -211,7 +214,7 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
       productName: name,
       brandOrStore: _brandCtrl.text.trim(),
       purchasePrice: price,
-      currencyCode: _currencyCode,
+      currencyCode: ctrl.settings.baseCurrencyCode,
       coverageType: _coverageType,
       durationMonths: _durationMonths,
       purchaseDate: _purchaseDate,
@@ -224,7 +227,6 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
       reminderDays: _reminderDays.toList()..sort((a, b) => b.compareTo(a)),
     );
 
-    // Link back to the originating expense if created from AddExpenseScreen
     if (widget.linkedExpenseId != null) {
       final matching = ctrl.expenses
           .where((e) => e.id == widget.linkedExpenseId)
@@ -235,7 +237,6 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
           existingId: exp.id,
           title: exp.title,
           amount: exp.amount,
-          currencyCode: exp.currencyCode,
           category: exp.category,
           paymentMethod: exp.paymentMethod,
           date: exp.date,
@@ -256,6 +257,8 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final baseCur = context.watch<VaultController>().settings.baseCurrencyCode;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -355,7 +358,7 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
                               ),
                               decoration: InputDecoration(
                                 prefixText:
-                                    '${CurrencyData.byCode(_currencyCode).symbol} ',
+                                    '${CurrencyData.byCode(baseCur).symbol} ',
                                 prefixStyle: const TextStyle(
                                   color: AppColors.mint,
                                   fontWeight: FontWeight.w700,
@@ -375,7 +378,6 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
 
           const SizedBox(height: 14),
 
-          // Coverage & Duration Card
           AnimatedEntrance(
             index: 1,
             child: VaultCard(
@@ -500,7 +502,6 @@ class _AddWarrantyScreenState extends State<AddWarrantyScreen> {
 
           const SizedBox(height: 14),
 
-          // Serial, Reminders & Receipt
           AnimatedEntrance(
             index: 2,
             child: VaultCard(

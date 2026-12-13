@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
@@ -52,9 +51,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final baseCur = ctrl.settings.baseCurrencyCode;
     final now = DateTime.now();
 
-    final total = _isYearly
-        ? ctrl.yearTotal(now.year)
-        : ctrl.currentMonthTotal;
+    final total =
+        _isYearly ? ctrl.yearTotal(now.year) : ctrl.currentMonthTotal;
     final buckets = _isYearly
         ? ctrl.recentSixMonthBuckets()
         : ctrl.currentMonthWeeklyBuckets();
@@ -69,9 +67,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         : buckets.indexWhere(
             (e) => e.value == maxBucket && maxBucket > 0,
           );
-    final activeIdx = _selectedBarIndex >= 0 && _selectedBarIndex < buckets.length
-        ? _selectedBarIndex
-        : peakIndex;
+    final activeIdx =
+        _selectedBarIndex >= 0 && _selectedBarIndex < buckets.length
+            ? _selectedBarIndex
+            : peakIndex;
 
     return SafeArea(
       child: Column(
@@ -96,7 +95,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                // Monthly / Yearly Segmented Control
                 AnimatedEntrance(
                   index: 1,
                   child: Container(
@@ -131,7 +129,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
                 const SizedBox(height: 16),
 
-                // Total & Interactive Animated Bar Chart Card
                 AnimatedEntrance(
                   index: 2,
                   child: VaultCard(
@@ -278,7 +275,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
                 const SizedBox(height: 16),
 
-                // Spending by Category Card
                 AnimatedEntrance(
                   index: 3,
                   child: VaultCard(
@@ -310,7 +306,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           )
                         else
                           ...categories.map((entry) {
-                            final cat = AppConstants.categoryFor(entry.key);
+                            final cat = ctrl.categoryFor(entry.key);
                             final ratio =
                                 total <= 0 ? 0.0 : (entry.value / total);
                             final pct = (ratio * 100).round();
@@ -363,8 +359,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                         curve: Curves.easeOutCubic,
                                         builder: (_, val, __) {
                                           return FractionallySizedBox(
-                                            alignment:
-                                                AlignmentDirectional.centerStart,
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
                                             widthFactor: val,
                                             child: Container(color: cat.color),
                                           );
@@ -383,7 +379,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
                 const SizedBox(height: 16),
 
-                // Offline CSV Export Card
                 AnimatedEntrance(
                   index: 4,
                   child: VaultCard(
